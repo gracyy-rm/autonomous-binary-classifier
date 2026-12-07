@@ -53,9 +53,9 @@ The final dataset used for model evaluation contains:
 
 | Split | Total Images | No Obstacle | Obstacle |
 |---|---:|---:|---:|
-| Total | 76,210 | 38,961 | 37,249 |
+| Total | 76,210 | 38,495 | 37,715 |
 | Train | 74,028 | 37,637 | 36,391 |
-| Validation | 2,182 | 1,324 | 858 |
+| Validation | 2,182 | 858 | 1,324 |
 
 The training split references the original BDD100K image storage, while the validation images are maintained separately as a curated validation set.
 
