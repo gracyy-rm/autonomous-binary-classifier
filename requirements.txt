@@ -1,7 +1,12 @@
-
+torch
+torchvision
 torchinfo
 pandas
 numpy
 scikit-learn
 tqdm
 tensorboard
+matplotlib
+pillow
+opencv-python
+optuna

@@ -111,7 +111,7 @@ Three transfer-learning CNN architectures were trained and compared:
 - `mobilenet_v3`
 - `efficientnet_b0`
 
-The classifier head is a lightweight fully connected block with dropout and ReLU layers on top of the frozen or partially frozen backbone.
+The classifier head is a lightweight fully connected block (Dropout 0.4, Linear to 256, ReLU, Dropout 0.3, Linear to 1) on top of the backbone. The backbone can be fully frozen, partially frozen (last block only) or fully trainable via `freeze_backbone` (`true`/`"full"`, `"partial"`, `false`/`"none"`). The final comparison used a fully trainable backbone.
 
 ## Training
 
@@ -123,15 +123,15 @@ python main.py --config="config/config.json"
 
 The project is designed as a configuration-driven experimentation workflow. The training routine includes:
 
-- reproducible random seeding
-- `AdamW` optimization
+- seeding of Python, NumPy and PyTorch (plus seeded DataLoader workers and shuffling) for repeatable runs; bit-exact determinism on GPU is not guaranteed
+- `AdamW` optimization (`SGD` selectable through the optional `optimizer` key in `training_parameters`)
 - `ReduceLROnPlateau` scheduler
 - gradient accumulation
 - validation metrics logging
 - confusion matrix logging
 - checkpoint creation
 
-The training code and metrics are in `src/train.py`. Additional hyperparameter search support is implemented in `src/tuning.py` using Optuna, with the search space defined in `config/search_space.py`.
+The training code and metrics are in `src/train.py`. Additional hyperparameter search support is implemented in `src/tuning.py` using Optuna, with the search space defined in `config/search_space.py` (learning rate, weight decay, batch size and optimizer). The tuner is provided as tooling; the reported results come from the fixed settings listed under Model comparison, not from a tuning study.
 
 ## Model comparison
 
@@ -144,6 +144,13 @@ The following validation results were obtained on the final dataset:
 | ResNet18 | 91.200733% | 0.921131 | 0.935045 | 0.928036 | 0.376390 | 8 | 11.308097M | 11.308097M | 43.136967 MB |
 
 These results are the actual validation metrics from the final comparison workflow.
+
+Notes for interpreting the table:
+
+- **Run settings.** The reported runs used `batch_size=128`, `freeze_backbone=False` (full fine-tuning, which is why trainable parameters equal total parameters), `pos_weights=1.0`, up to 10 epochs and early-stopping patience 5. These were set in `notebooks/02-training-models.ipynb`, overriding the defaults in `config/config.json`.
+- **Identical precision, recall and F1 for EfficientNet-B0.** This is not a bug. With 1,324 positive (Obstacle) validation images, 1,231 true positives and 93 false positives and 93 false negatives give precision = recall = F1 = 1231/1324 = 0.929758.
+- **Differences are within noise.** The models are separated by about 0.3 percentage points, which is roughly 4 of 2,182 validation images. The standard error of accuracy at this validation size is about 0.6 points, so the ranking among the three models is not statistically established. The choice of EfficientNet-B0 rests on the accuracy/size trade-off, not on a significant accuracy gap.
+- **Validation loss.** Validation loss (about 0.38 to 0.40) is relatively high for ~91% accuracy, which suggests overconfident predictions and/or a train/validation distribution shift (the validation set is a separately curated collection). Calibration was not evaluated.
 
 ## Final model selection
 
@@ -261,7 +268,10 @@ The project dependencies include:
 - tqdm
 - tensorboard
 - torchinfo
-- albumentations
+- matplotlib
+- Pillow
+- OpenCV (used by Grad-CAM)
+- Optuna (used by hyperparameter tuning)
 
 ## Usage
 
@@ -278,7 +288,11 @@ The configuration file is the central point for model and training settings. The
 - The repository does not contain the raw BDD100K archive.
 - Model checkpoints are not included in the repository snapshot.
 - Final dataset construction depended on iterative manual review and refinement informed by model errors and Grad-CAM analysis.
-- The final model is selected based on validation metrics rather than a separate unseen holdout set.
+- The validation set is used for early stopping, learning-rate scheduling and model selection, and there is no separate unseen test set, so the reported metrics are optimistic estimates.
+- Validation images come from a separately curated collection and the class balance differs from training (about 61% Obstacle in validation vs about 49% in training), so train and validation are not identically distributed.
+- Images are resized to 224x224 without preserving aspect ratio, which can shrink small or distant obstacles.
+- Grad-CAM is computed on the Obstacle logit, so for "No Obstacle" predictions it shows evidence for the opposite class rather than evidence for the prediction itself.
+- Decision threshold is fixed at 0.5; threshold tuning and calibration were not performed.
 - Training paths and CSV metadata must be configured externally to match the local dataset layout.
 
 ## Future improvements
