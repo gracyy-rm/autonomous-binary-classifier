@@ -4,8 +4,8 @@ import pandas as pd
 from torch.utils.data import Dataset
 import torchvision.transforms as transforms
 from PIL import Image
-import albumentations as A
-from albumentations.pytorch import ToTensorV2
+# import albumentations as A
+# from albumentations.pytorch import ToTensorV2
 
 # Global Image Normalization Transforms (Standard ImageNet Weights)
 IMAGE_MEAN = [0.485, 0.456, 0.406]
@@ -86,17 +86,21 @@ class InferenceDataset(Dataset):
     Returns preprocessed tensor, original image path, and image filename.
     Safely handles corrupt or missing images without crashing.
     """
-    def __init__(self, df, transform=None):
+    def __init__(self, df, transform=None, img_size=224):
         """
         Parameters
         ----------
         df : pandas.DataFrame
             DataFrame containing at least an 'image_path' column.
         transform : torchvision.transforms.Compose, optional
-            Deterministic validation/inference transform.
+            Deterministic validation/inference transform. If omitted, the
+            standard resize + ImageNet-normalize validation transform is used.
+        img_size : int
+            Image size used by the default transform and the corrupt-image fallback.
         """
         self.df = df
-        self.transform = transform
+        self.img_size = img_size
+        self.transform = transform if transform is not None else get_data_transforms(img_size)[1]
 
     def __len__(self):
         return len(self.df)
@@ -107,14 +111,12 @@ class InferenceDataset(Dataset):
 
         try:
             image = Image.open(img_path).convert("RGB")
-            if self.transform:
-                image_tensor = self.transform(image)
+            image_tensor = self.transform(image)
             is_valid = True
         except Exception as e:
             # Fallback for corrupt/missing files: return zero tensor & flag error
             print(f"Warning: Failed to load image at {img_path}. Error: {e}")
-            # Assuming standard image size from transform or default 224
-            image_tensor = torch.zeros((3, 224, 224), dtype=torch.float32)
+            image_tensor = torch.zeros((3, self.img_size, self.img_size), dtype=torch.float32)
             is_valid = False
 
         return image_tensor, img_path, img_name, is_valid

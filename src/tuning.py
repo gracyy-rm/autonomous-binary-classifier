@@ -25,7 +25,19 @@ class HyperparameterTuner:
             log=SEARCH_SPACE['learning_rate']['log']
         )
         
+        weight_decay = trial.suggest_float(
+            "weight_decay",
+            SEARCH_SPACE['weight_decay']['low'],
+            SEARCH_SPACE['weight_decay']['high'],
+            log=SEARCH_SPACE['weight_decay']['log']
+        )
+        batch_size = trial.suggest_categorical("batch_size", SEARCH_SPACE['batch_size'])
+        optimizer_name = trial.suggest_categorical("optimizer", SEARCH_SPACE['optimizer'])
+
         trial_config["training_parameters"]["learning_rate"] = lr
+        trial_config["training_parameters"]["weight_decay"] = weight_decay
+        trial_config["training_parameters"]["batch_size"] = batch_size
+        trial_config["training_parameters"]["optimizer"] = optimizer_name
 
         results = run_pipeline(config=trial_config)
 

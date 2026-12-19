@@ -1,5 +1,6 @@
 import os
 import json
+import random
 from datetime import datetime
 
 import torch
@@ -21,6 +22,48 @@ from sklearn.metrics import (
 )
 
 from torchinfo import summary
+
+# REPRODUCIBILITY
+
+def set_seed(seed):
+    """Seed Python, NumPy and PyTorch (CPU and all CUDA devices)."""
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
+
+def seed_worker(worker_id):
+    """Seed NumPy/random inside each DataLoader worker from PyTorch's per-worker seed."""
+    worker_seed = torch.initial_seed() % 2**32
+    np.random.seed(worker_seed)
+    random.seed(worker_seed)
+
+
+def build_optimizer(model, train_cfg):
+    """Create the optimizer named by train_cfg['optimizer'] (default: AdamW)."""
+    name = train_cfg.get("optimizer", "AdamW")
+    params = [p for p in model.parameters() if p.requires_grad]
+
+    if name == "AdamW":
+        return torch.optim.AdamW(
+            params,
+            lr=train_cfg["learning_rate"],
+            weight_decay=train_cfg["weight_decay"]
+        )
+
+    if name == "SGD":
+        return torch.optim.SGD(
+            params,
+            lr=train_cfg["learning_rate"],
+            momentum=0.9,
+            weight_decay=train_cfg["weight_decay"]
+        )
+
+    raise ValueError(f"Unsupported optimizer '{name}'. Use 'AdamW' or 'SGD'.")
+
 
 # TRAINING
 
@@ -229,10 +272,9 @@ def run_pipeline(config):
 
     # Reproducibility
     seed = train_cfg["seed"]
-    torch.manual_seed(seed)
-
-    if torch.cuda.is_available():
-        torch.cuda.manual_seed_all(seed)
+    set_seed(seed)
+    loader_generator = torch.Generator()
+    loader_generator.manual_seed(seed)
 
     # Device
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -267,7 +309,9 @@ def run_pipeline(config):
         batch_size=train_cfg["batch_size"],
         shuffle=True,
         num_workers=hardware_cfg["num_workers"],
-        pin_memory=device.type == "cuda"
+        pin_memory=device.type == "cuda",
+        worker_init_fn=seed_worker,
+        generator=loader_generator
     )
 
     val_loader = DataLoader(
@@ -295,11 +339,7 @@ def run_pipeline(config):
     criterion = nn.BCEWithLogitsLoss(pos_weight=pos_weight)
 
     # Optimizer
-    optimizer = torch.optim.AdamW(
-        model.parameters(),
-        lr=train_cfg["learning_rate"],
-        weight_decay=train_cfg["weight_decay"]
-    )
+    optimizer = build_optimizer(model, train_cfg)
 
     # Scheduler
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(

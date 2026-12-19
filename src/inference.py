@@ -160,7 +160,11 @@ class BinaryClassifierInference:
         if "image_path" not in input_df.columns:
             raise KeyError("Input CSV must contain an 'image_path' column.")
 
-        dataset = InferenceDataset(df=input_df, transform=self.transform)
+        dataset = InferenceDataset(
+            df=input_df,
+            transform=self.transform,
+            img_size=self.image_size
+        )
 
         dataloader = DataLoader(
             dataset,
